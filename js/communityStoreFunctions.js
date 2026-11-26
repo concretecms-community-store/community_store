@@ -89,6 +89,8 @@ var communityStoreDashboard = {
 
         var settings = {
             plugins: element.multiple ? ['remove_button'] : [],
+            // hide the placeholder once items are selected (Tom Select keeps it visible in multi mode by default)
+            hidePlaceholder: true,
             maxOptions: null
         };
 
