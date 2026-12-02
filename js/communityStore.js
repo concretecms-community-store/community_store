@@ -945,6 +945,7 @@ var communityStore = {
         container.className = 'store-checkout-errors';
         var alertBox = document.createElement('div');
         alertBox.className = 'store-checkout-error alert alert-danger' + (extraClass ? ' ' + extraClass : '');
+        alertBox.setAttribute('role', 'alert');
         errors.forEach(function(error, index) {
             if (index > 0) {
                 alertBox.appendChild(document.createElement('br'));
