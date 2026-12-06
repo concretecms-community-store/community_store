@@ -477,7 +477,7 @@ class Checkout extends PageController
             Events::dispatch(CheckoutEvent::CHECKOUT_VALIDATE, $event);
 
             if ($e->has()) {
-                echo $e->outputJSON();
+                return new JsonResponse($e);
             } else {
                 $customer = new Customer();
                 $notes = '';
@@ -518,8 +518,7 @@ class Checkout extends PageController
                         $taxHelper = $this->app->make(TaxHelper::class);
                         $e = $taxHelper->validateVatNumber($vat_number, $countryCode, $vat_number);
                         if ($e->has()) {
-                            echo $e->outputJSON();
-                            return;
+                            return new JsonResponse($e);
                         }
                     }
                 }
@@ -547,13 +546,11 @@ class Checkout extends PageController
                 $results['attribute_display'] = Session::get('community_store.attributeDisplay');
 
                 // Return JSON with results
-                echo json_encode($results);
+                return new JsonResponse($results);
             }
-        } else {
-            echo "An error occurred";
         }
 
-        exit();
+        return new JsonResponse(['error' => true, 'errors' => [t('An error occurred')]]);
     }
 
     public function attributeupdater()
@@ -567,10 +564,10 @@ class Checkout extends PageController
         if ($this->request->request->all()) {
             $data = $this->request->request->all();
             Session::set('orderAttributes', $data['attrData']);
-            echo json_encode(['error'=>false]);
+            return new JsonResponse(['error' => false]);
         }
 
-        exit();
+        return new JsonResponse(['error' => true, 'errors' => [t('An error occurred')]]);
     }
 
     public function updateShipping($data)
