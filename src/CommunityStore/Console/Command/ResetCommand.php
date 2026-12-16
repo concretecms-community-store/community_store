@@ -118,7 +118,7 @@ EOT
 
             $db = app()->make('database')->connection();
             $sql = 'SELECT MAX(oID) as max_id from CommunityStoreOrders';
-            $result = $db->query($sql, [$nextNumber]);
+            $result = $db->query($sql);
 
             foreach($result as $r) {
                 $max = $r['max_id'];
