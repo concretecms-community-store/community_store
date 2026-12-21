@@ -36,7 +36,7 @@ use Concrete\Core\Support\Facade\Url;
                 <div  class="dropdown me-2">
 
                     <button class="btn btn-secondary dropdown-toggle" type="button" id="dropdownMenuPaymentMethods" data-bs-toggle="dropdown" aria-expanded="false">
-                        <?= $statusString ? t($statusString) : t('Pay Method'); ?>
+                        <?= $statusString ? h(t($statusString)) : t('Pay Method'); ?>
                     </button>
 
                     <ul class="dropdown-menu" aria-labelledby="dropdownMenuPaymentMethods">
@@ -63,7 +63,7 @@ use Concrete\Core\Support\Facade\Url;
 
 
                     <button class="btn btn-secondary dropdown-toggle" type="button" id="dropdownMenuPaymentStatuses" data-bs-toggle="dropdown" aria-expanded="false">
-                        <?= $statusString ? t( $statusString) : t('Status'); ?>
+                        <?= $statusString ? h(t($statusString)) : t('Status'); ?>
                     </button>
 
                     <ul class="dropdown-menu" aria-labelledby="dropdownMenuPaymentStatuses">
@@ -89,7 +89,7 @@ use Concrete\Core\Support\Facade\Url;
                 <div  class="dropdown me-2">
 
                     <button class="btn btn-secondary dropdown-toggle" type="button" id="dropdownMenuFulfilmentStatuses" data-bs-toggle="dropdown" aria-expanded="false">
-                        <?= $statusString ? t($statusString) : t('Fulfilment'); ?>
+                        <?= $statusString ? h(t($statusString)) : t('Fulfilment'); ?>
                     </button>
 
                     <ul class="dropdown-menu" aria-labelledby="dropdownMenuFulfilmentStatuses">
