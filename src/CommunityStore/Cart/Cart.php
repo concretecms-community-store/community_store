@@ -367,13 +367,18 @@ class Cart
                     $isOptionList = true;
                     $groupID = str_replace("po", "", $name);
 
-                    $optionListItem = ProductOptionItem::getByID($value);
-
-                    $priceAdjustment += $optionListItem->getPriceAdjustment();
-                    $weightAdjustment += $optionListItem->getWeightAdjustment();
-
                     if (!$value) {
                         $error = true;  // if we have select option but no value
+                    } else {
+                        $optionListItem = ProductOptionItem::getByID((int) $value);
+
+                        // the option item must exist and belong to the submitted option group
+                        if (!$optionListItem || (int) $optionListItem->getOptionID() !== (int) $groupID) {
+                            $error = true;
+                        } else {
+                            $priceAdjustment += $optionListItem->getPriceAdjustment();
+                            $weightAdjustment += $optionListItem->getWeightAdjustment();
+                        }
                     }
                 } elseif ('pt' == substr($name, 0, 2)) {
                     $groupID = str_replace("pt", "", $name);
@@ -387,7 +392,13 @@ class Cart
 
                 // if there is a groupID, check to see if it's a required field, reject if no value
                 if ($groupID) {
-                    $option = ProductOption::getByID($groupID);
+                    $option = ProductOption::getByID((int) $groupID);
+
+                    // the option group must exist and belong to the product being added
+                    if (!$option || (int) $option->getProductID() !== (int) $product->getID()) {
+                        $error = true;
+                        continue;
+                    }
 
                     if ($isOptionList && $option->getIncludeVariations()) {
                         $optionsInVariations[] = $value;
