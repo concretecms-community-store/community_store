@@ -335,10 +335,19 @@ class Checkout extends PageController
 
         //process payment
         $pmHandle = $data['payment-method'];
-        $pm = PaymentMethod::getByHandle($pmHandle);
+        $pm = false;
+
+        // only accept a method that is enabled and available to this customer and total, as offered on the checkout form
+        $totals = Calculator::getTotals();
+        foreach (PaymentMethod::getAvailableMethods((float) $totals['subTotal']) as $availableMethod) {
+            if ($availableMethod->getHandle() === $pmHandle) {
+                $pm = $availableMethod;
+                break;
+            }
+        }
 
         // redirect/fail if we don't have a payment method, or it's shippable and there's no eligible shipping method in the session
-        if (false === $pm || (Cart::isShippable() && !ShippingMethod::isEligibleMethodID(Session::get('community_store.smID')))) {
+        if (false === $pm ||(Cart::isShippable() && !ShippingMethod::isEligibleMethodID(Session::get('community_store.smID')))) {
             return Redirect::to($langpath . '/checkout');
         }
 
