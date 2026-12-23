@@ -2321,7 +2321,7 @@ if (version_compare($version, '9.0', '<')) {
                                 <span class="label label-primary <?= $badgeClass; ?> badge-primary bg-primary"><?= h($pg->getGroup()->getGroupName()); ?></span>
                             <?php } ?>
 
-                            <?php if (empty($productgroups)) { ?>
+                            <?php if (count($productgroups) === 0) { ?>
                                 <em><?= t('None'); ?></em>
                             <?php } ?>
                         </td>
