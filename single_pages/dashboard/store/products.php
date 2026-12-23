@@ -2076,36 +2076,108 @@ if (version_compare($version, '9.0', '<')) {
         <script>
             communityStoreDashboard.ready(function () {
                 var form = document.getElementById('product-actions');
+                var bar = document.getElementById('product-bulk-actions');
+                var selectAll = document.getElementById('product-select-all');
+                var checkboxes = document.querySelectorAll('.product-select');
 
-                communityStoreDashboard.on(document, 'click', '[data-product-action]', function (e, button) {
-                    e.preventDefault();
-                    var action = button.getAttribute('data-product-action');
-
-                    if (action === 'delete' && !window.confirm(<?= json_encode(t('Are you sure you want to delete this product?')); ?>)) {
-                        return;
+                function submitAction(action, pIDs) {
+                    if (action === 'delete') {
+                        var message = pIDs.length === 1
+                            ? <?= json_encode(t('Are you sure you want to delete this product?')); ?>
+                            : <?= json_encode(t('Are you sure you want to delete the selected products?')); ?>;
+                        if (!window.confirm(message)) {
+                            return;
+                        }
                     }
 
                     form.querySelectorAll('input[name="pIDs[]"]').forEach(function (input) {
                         input.remove();
                     });
 
-                    var input = document.createElement('input');
-                    input.type = 'hidden';
-                    input.name = 'pIDs[]';
-                    input.value = button.getAttribute('data-product-id');
-                    form.appendChild(input);
+                    pIDs.forEach(function (pID) {
+                        var input = document.createElement('input');
+                        input.type = 'hidden';
+                        input.name = 'pIDs[]';
+                        input.value = pID;
+                        form.appendChild(input);
+                    });
 
                     form.elements.bulkAction.value = action;
                     form.submit();
+                }
+
+                function selectedIDs() {
+                    return Array.prototype.filter.call(checkboxes, function (checkbox) {
+                        return checkbox.checked;
+                    }).map(function (checkbox) {
+                        return checkbox.value;
+                    });
+                }
+
+                function updateBar() {
+                    var count = selectedIDs().length;
+                    communityStoreDashboard.setHidden(bar, count === 0);
+                    bar.querySelector('.product-selected-count').textContent = count;
+                    if (selectAll) {
+                        selectAll.checked = count > 0 && count === checkboxes.length;
+                        selectAll.indeterminate = count > 0 && count < checkboxes.length;
+                    }
+                }
+
+                communityStoreDashboard.on(document, 'click', '[data-product-action]', function (e, button) {
+                    e.preventDefault();
+                    submitAction(button.getAttribute('data-product-action'), [button.getAttribute('data-product-id')]);
                 });
+
+                communityStoreDashboard.on(document, 'click', '[data-bulk-action]', function (e, button) {
+                    e.preventDefault();
+                    var pIDs = selectedIDs();
+                    if (pIDs.length) {
+                        submitAction(button.getAttribute('data-bulk-action'), pIDs);
+                    }
+                });
+
+                if (!bar) {
+                    return;
+                }
+
+                checkboxes.forEach(function (checkbox) {
+                    checkbox.addEventListener('change', updateBar);
+                });
+
+                selectAll.addEventListener('change', function () {
+                    checkboxes.forEach(function (checkbox) {
+                        checkbox.checked = selectAll.checked;
+                    });
+                    updateBar();
+                });
+
+                bar.querySelector('.product-clear-selection').addEventListener('click', function (e) {
+                    e.preventDefault();
+                    selectAll.checked = false;
+                    selectAll.dispatchEvent(new Event('change'));
+                });
+
+                // browsers can restore checkbox state on back navigation
+                updateBar();
             });
         </script>
 
         <div class="ccm-dashboard-content-full">
              <?php if (count($products) > 0) { ?>
+            <div id="product-bulk-actions" class="product-bulk-actions hidden">
+                <strong><?= t('%s selected', '<span class="product-selected-count">0</span>'); ?></strong>
+                <button type="button" class="btn btn-sm btn-secondary" data-bulk-action="activate"><?= t('Set as Active'); ?></button>
+                <button type="button" class="btn btn-sm btn-secondary" data-bulk-action="deactivate"><?= t('Set as Inactive'); ?></button>
+                <button type="button" class="btn btn-sm btn-secondary" data-bulk-action="feature"><?= t('Set as Featured'); ?></button>
+                <button type="button" class="btn btn-sm btn-secondary" data-bulk-action="unfeature"><?= t('Set as Not Featured'); ?></button>
+                <button type="button" class="btn btn-sm btn-danger" data-bulk-action="delete"><?= t('Delete'); ?></button>
+                <a href="#" class="product-clear-selection"><?= t('Clear selection'); ?></a>
+            </div>
             <table class="ccm-search-results-table">
             <thead>
             <tr>
+                <th class="product-select-column"><input type="checkbox" class="form-check-input" id="product-select-all" title="<?= h(t('Select all')); ?>" aria-label="<?= h(t('Select all')); ?>"></th>
                 <th><a><?= t('Primary Image') ?></a></th>
                 <th><a href="<?= $productList->getSortURL('alpha'); ?>"><?= t('Product Name') ?></a></th>
                 <th><a href="<?= $productList->getSortURL('active'); ?>"><?= t('Active') ?></a></th>
@@ -2124,6 +2196,7 @@ if (version_compare($version, '9.0', '<')) {
                 foreach ($products as $product) {
                     ?>
                     <tr>
+                        <td class="product-select-column"><input type="checkbox" class="form-check-input product-select" value="<?= $product->getID() ?>" aria-label="<?= h(t('Select %s', $product->getName())); ?>"></td>
                         <td><?= $product->getImageThumb(); ?></td>
                         <td><strong><a href="<?= Url::to('/dashboard/store/products/edit/', $product->getID()) ?>"><?= h($product->getName());
                                     $sku = $product->getSKU();
@@ -2314,6 +2387,30 @@ if ($controller->getAction() == 'duplicate') {
        height: 10px;
         display: block;
         content: '';
+    }
+
+    .product-bulk-actions:not(.hidden) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        position: sticky;
+        top: 48px;
+        z-index: 10;
+        padding: 10px 12px;
+        margin-bottom: 10px;
+        background: #f1f5fb;
+        border: 1px solid #d6e2f3;
+        border-radius: 4px;
+    }
+
+    .product-bulk-actions .product-clear-selection {
+        margin-left: auto;
+    }
+
+    .ccm-search-results-table .product-select-column {
+        width: 1%;
+        padding-right: 0;
     }
 </style>
 
