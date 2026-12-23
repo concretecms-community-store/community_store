@@ -2065,11 +2065,195 @@ if (version_compare($version, '9.0', '<')) {
         </form>
         <?php } ?>
 
+        <form method="post" id="product-actions" action="<?= Url::to('/dashboard/store/products/bulk') ?>">
+            <?= $token->output('community_store'); ?>
+            <input type="hidden" name="bulkAction" value="">
+            <input type="hidden" name="gID" value="<?= (int) $gID ?>">
+            <input type="hidden" name="typeID" value="<?= (int) $typeID ?>">
+            <input type="hidden" name="groupID" value="">
+            <input type="hidden" name="scope" value="">
+            <input type="hidden" name="expectedCount" value="">
+            <input type="hidden" name="returnQuery" value="<?= h($_SERVER['QUERY_STRING'] ?? '') ?>">
+        </form>
+
+        <script>
+            communityStoreDashboard.ready(function () {
+                var form = document.getElementById('product-actions');
+                var bar = document.getElementById('product-bulk-actions');
+                var selectAll = document.getElementById('product-select-all');
+                var checkboxes = document.querySelectorAll('.product-select');
+                var totalResults = <?= (int) $totalResults ?>;
+                // whether the selection is every product matching the filters, rather than the checked products
+                var allMatching = false;
+
+                function submitAction(action, pIDs, matching) {
+                    if (action === 'delete') {
+                        var message = <?= json_encode(t('Are you sure you want to delete the selected products?')); ?>;
+                        if (matching) {
+                            message = <?= json_encode(t('Are you sure you want to delete all %s matching products? This cannot be undone.', $totalResults)); ?>;
+                        } else if (pIDs.length === 1) {
+                            message = <?= json_encode(t('Are you sure you want to delete this product?')); ?>;
+                        }
+                        if (!window.confirm(message)) {
+                            return;
+                        }
+                    }
+
+                    form.querySelectorAll('input[name="pIDs[]"]').forEach(function (input) {
+                        input.remove();
+                    });
+
+                    if (!matching) {
+                        pIDs.forEach(function (pID) {
+                            var input = document.createElement('input');
+                            input.type = 'hidden';
+                            input.name = 'pIDs[]';
+                            input.value = pID;
+                            form.appendChild(input);
+                        });
+                    }
+
+                    form.elements.scope.value = matching ? 'all' : '';
+                    form.elements.expectedCount.value = matching ? totalResults : '';
+                    form.elements.bulkAction.value = action;
+                    form.submit();
+                }
+
+                function selectedIDs() {
+                    return Array.prototype.filter.call(checkboxes, function (checkbox) {
+                        return checkbox.checked;
+                    }).map(function (checkbox) {
+                        return checkbox.value;
+                    });
+                }
+
+                function updateBar() {
+                    var count = selectedIDs().length;
+                    var pageSelected = count > 0 && count === checkboxes.length;
+                    if (!pageSelected) {
+                        allMatching = false;
+                    }
+
+                    communityStoreDashboard.setHidden(bar, count === 0);
+                    bar.querySelector('.product-selected-count').textContent = allMatching ? totalResults : count;
+
+                    var matchingPrompt = bar.querySelector('.product-select-matching');
+                    if (matchingPrompt) {
+                        communityStoreDashboard.setHidden(matchingPrompt, !pageSelected);
+                        communityStoreDashboard.setHidden(matchingPrompt.querySelector('.product-select-matching-page'), allMatching);
+                        communityStoreDashboard.setHidden(matchingPrompt.querySelector('.product-select-matching-all'), !allMatching);
+                    }
+
+                    selectAll.checked = pageSelected;
+                    selectAll.indeterminate = count > 0 && !pageSelected;
+                }
+
+                communityStoreDashboard.on(document, 'click', '[data-product-action]', function (e, button) {
+                    e.preventDefault();
+                    submitAction(button.getAttribute('data-product-action'), [button.getAttribute('data-product-id')], false);
+                });
+
+                communityStoreDashboard.on(document, 'click', '[data-bulk-action]', function (e, button) {
+                    e.preventDefault();
+                    var pIDs = selectedIDs();
+                    if (pIDs.length) {
+                        form.elements.groupID.value = button.getAttribute('data-group-id') || '';
+                        submitAction(button.getAttribute('data-bulk-action'), pIDs, allMatching);
+                    }
+                });
+
+                if (!bar) {
+                    return;
+                }
+
+                checkboxes.forEach(function (checkbox) {
+                    checkbox.addEventListener('change', updateBar);
+                });
+
+                selectAll.addEventListener('change', function () {
+                    checkboxes.forEach(function (checkbox) {
+                        checkbox.checked = selectAll.checked;
+                    });
+                    updateBar();
+                });
+
+                communityStoreDashboard.on(bar, 'click', '[data-select-matching]', function (e, link) {
+                    e.preventDefault();
+                    allMatching = link.getAttribute('data-select-matching') === 'all';
+                    updateBar();
+                });
+
+                bar.querySelector('.product-clear-selection').addEventListener('click', function (e) {
+                    e.preventDefault();
+                    selectAll.checked = false;
+                    selectAll.dispatchEvent(new Event('change'));
+                });
+
+                // browsers can restore checkbox state on back navigation
+                updateBar();
+            });
+        </script>
+
+        <?php if ($activeFilters) { ?>
+            <div class="product-active-filters">
+                <?php foreach ($activeFilters as $activeFilter) { ?>
+                    <a class="product-active-filter" href="<?= h($activeFilter['removeURL']); ?>" title="<?= h(t('Remove filter')); ?>"><?= h($activeFilter['label']); ?> <span aria-hidden="true">&times;</span></a>
+                <?php } ?>
+                <?php if (count($activeFilters) > 1) { ?>
+                    <a class="product-clear-filters" href="<?= Url::to('/dashboard/store/products'); ?>"><?= t('Clear all'); ?></a>
+                <?php } ?>
+            </div>
+        <?php } ?>
+
         <div class="ccm-dashboard-content-full">
              <?php if (count($products) > 0) { ?>
+            <div id="product-bulk-actions" class="product-bulk-actions hidden">
+                <strong><?= t('%s selected', '<span class="product-selected-count">0</span>'); ?></strong>
+                <button type="button" class="btn btn-sm btn-secondary" data-bulk-action="activate"><?= t('Set as Active'); ?></button>
+                <button type="button" class="btn btn-sm btn-secondary" data-bulk-action="deactivate"><?= t('Set as Inactive'); ?></button>
+                <button type="button" class="btn btn-sm btn-secondary" data-bulk-action="feature"><?= t('Set as Featured'); ?></button>
+                <button type="button" class="btn btn-sm btn-secondary" data-bulk-action="unfeature"><?= t('Set as Not Featured'); ?></button>
+                <?php if ($grouplist) { ?>
+                    <div class="dropdown">
+                        <button type="button" class="btn btn-sm btn-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><?= t('Add to Group'); ?></button>
+                        <ul class="dropdown-menu">
+                            <?php foreach ($grouplist as $group) { ?>
+                                <li><button type="button" class="dropdown-item" data-bulk-action="addgroup" data-group-id="<?= $group->getGroupID(); ?>"><?= h($group->getGroupName()); ?></button></li>
+                            <?php } ?>
+                        </ul>
+                    </div>
+                    <div class="dropdown">
+                        <button type="button" class="btn btn-sm btn-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><?= t('Remove from Group'); ?></button>
+                        <ul class="dropdown-menu">
+                            <?php foreach ($grouplist as $group) { ?>
+                                <li><button type="button" class="dropdown-item" data-bulk-action="removegroup" data-group-id="<?= $group->getGroupID(); ?>"><?= h($group->getGroupName()); ?></button></li>
+                            <?php } ?>
+                        </ul>
+                    </div>
+                <?php } ?>
+                <button type="button" class="btn btn-sm btn-danger" data-bulk-action="delete"><?= t('Delete'); ?></button>
+                <a href="#" class="product-clear-selection"><?= t('Clear selection'); ?></a>
+                <?php if ($totalResults > count($products)) { ?>
+                    <div class="product-select-matching hidden">
+                        <span class="product-select-matching-page">
+                            <?= t('All %s products on this page are selected.', count($products)); ?>
+                            <?php if ($totalResults <= $bulkLimit) { ?>
+                                <a href="#" data-select-matching="all"><?= t('Select all %s products matching these filters', $totalResults); ?></a>
+                            <?php } else { ?>
+                                <?= t('To select more, narrow the list down to %s products or fewer.', $bulkLimit); ?>
+                            <?php } ?>
+                        </span>
+                        <span class="product-select-matching-all hidden">
+                            <?= t('All %s products matching these filters are selected.', $totalResults); ?>
+                            <a href="#" data-select-matching="page"><?= t('Select only this page'); ?></a>
+                        </span>
+                    </div>
+                <?php } ?>
+            </div>
             <table class="ccm-search-results-table">
             <thead>
             <tr>
+                <th class="product-select-column"><input type="checkbox" class="form-check-input" id="product-select-all" title="<?= h(t('Select all')); ?>" aria-label="<?= h(t('Select all')); ?>"></th>
                 <th><a><?= t('Primary Image') ?></a></th>
                 <th><a href="<?= $productList->getSortURL('alpha'); ?>"><?= t('Product Name') ?></a></th>
                 <th><a href="<?= $productList->getSortURL('active'); ?>"><?= t('Active') ?></a></th>
@@ -2088,6 +2272,7 @@ if (version_compare($version, '9.0', '<')) {
                 foreach ($products as $product) {
                     ?>
                     <tr>
+                        <td class="product-select-column"><input type="checkbox" class="form-check-input product-select" value="<?= $product->getID() ?>" aria-label="<?= h(t('Select %s', $product->getName())); ?>"></td>
                         <td><?= $product->getImageThumb(); ?></td>
                         <td><strong><a href="<?= Url::to('/dashboard/store/products/edit/', $product->getID()) ?>"><?= h($product->getName());
                                     $sku = $product->getSKU();
@@ -2181,7 +2366,7 @@ if (version_compare($version, '9.0', '<')) {
                                 <span class="label label-primary <?= $badgeClass; ?> badge-primary bg-primary"><?= h($pg->getGroup()->getGroupName()); ?></span>
                             <?php } ?>
 
-                            <?php if (empty($productgroups)) { ?>
+                            <?php if (count($productgroups) === 0) { ?>
                                 <em><?= t('None'); ?></em>
                             <?php } ?>
                         </td>
@@ -2204,6 +2389,20 @@ if (version_compare($version, '9.0', '<')) {
                                             <?php if ($multilingualEnabled) { ?>
                                             <li><a class="dropdown-item"  target="_blank" href="<?= Url::to('/dashboard/store/multilingual/products/translate/' . $product->getID()) ?>"><?= t("Translate") ?></a></li>
                                             <?php } ?>
+                                            <li><hr class="dropdown-divider"></li>
+                                            <?php if ($product->isActive()) { ?>
+                                                <li><button type="button" class="dropdown-item" data-product-action="deactivate" data-product-id="<?= $product->getID() ?>"><?= t('Set as Inactive') ?></button></li>
+                                            <?php } else { ?>
+                                                <li><button type="button" class="dropdown-item" data-product-action="activate" data-product-id="<?= $product->getID() ?>"><?= t('Set as Active') ?></button></li>
+                                            <?php } ?>
+                                            <?php if ($product->isFeatured()) { ?>
+                                                <li><button type="button" class="dropdown-item" data-product-action="unfeature" data-product-id="<?= $product->getID() ?>"><?= t('Set as Not Featured') ?></button></li>
+                                            <?php } else { ?>
+                                                <li><button type="button" class="dropdown-item" data-product-action="feature" data-product-id="<?= $product->getID() ?>"><?= t('Set as Featured') ?></button></li>
+                                            <?php } ?>
+                                            <li><hr class="dropdown-divider"></li>
+                                            <li><a class="dropdown-item" href="<?= Url::to('/dashboard/store/products/duplicate/', $product->getID()) ?>"><?= t('Duplicate Product') ?></a></li>
+                                            <li><button type="button" class="dropdown-item text-danger" data-product-action="delete" data-product-id="<?= $product->getID() ?>"><?= t('Delete Product') ?></button></li>
                                         </ul>
 
                             </div>
@@ -2264,6 +2463,63 @@ if ($controller->getAction() == 'duplicate') {
        height: 10px;
         display: block;
         content: '';
+    }
+
+    .product-bulk-actions:not(.hidden) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        position: sticky;
+        top: 48px;
+        z-index: 10;
+        padding: 10px 12px;
+        margin-bottom: 10px;
+        background: #f1f5fb;
+        border: 1px solid #d6e2f3;
+        border-radius: 4px;
+    }
+
+    .product-active-filters {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 12px;
+    }
+
+    .product-active-filter {
+        display: inline-block;
+        padding: 3px 10px;
+        border-radius: 12px;
+        background: #e9ecef;
+        color: #212529;
+        font-size: 0.875rem;
+        text-decoration: none;
+    }
+
+    .product-active-filter:hover {
+        background: #dee2e6;
+        color: #212529;
+    }
+
+    .product-clear-filters {
+        font-size: 0.875rem;
+        margin-left: 4px;
+    }
+
+    .product-bulk-actions .product-select-matching {
+        flex-basis: 100%;
+        font-size: 0.875rem;
+    }
+
+    .product-bulk-actions .product-clear-selection {
+        margin-left: auto;
+    }
+
+    .ccm-search-results-table .product-select-column {
+        width: 1%;
+        padding-right: 0;
     }
 </style>
 
