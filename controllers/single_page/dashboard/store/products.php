@@ -30,6 +30,7 @@ use Concrete\Package\CommunityStore\Src\CommunityStore\Product\ProductLocation;
 use Concrete\Package\CommunityStore\Src\CommunityStore\Product\ProductPriceTier;
 use Concrete\Package\CommunityStore\Src\CommunityStore\Product\ProductUserGroup;
 use Concrete\Package\CommunityStore\Src\CommunityStore\Manufacturer\ManufacturerList;
+use Concrete\Package\CommunityStore\Src\CommunityStore\Group\Group as StoreGroup;
 use Concrete\Package\CommunityStore\Src\CommunityStore\Group\GroupList as StoreGroupList;
 use Concrete\Package\CommunityStore\Src\CommunityStore\Product\ProductType\ProductTypeList;
 use Concrete\Package\CommunityStore\Src\CommunityStore\Product\ProductOption\ProductOption;
@@ -39,25 +40,51 @@ use Concrete\Package\CommunityStore\Src\CommunityStore\Utilities\ProductPageMeta
 
 class Products extends DashboardSitePageController
 {
+    const PER_PAGE_OPTIONS = [20, 50, 100];
+
     protected $headerSearch;
 
     public function view($gID = null, $typeID = null)
     {
-        $gID = (int) $gID;
-        if ($gID == 0) {
-            $gID = null;
+        $query = $this->request->query;
+
+        // the filter form sends the group and type as query parameters, links use the path
+        if ($query->has('group')) {
+            $gID = $query->get('group');
+        }
+        if ($query->has('type')) {
+            $typeID = $query->get('type');
         }
 
+        $gID = (int) $gID ?: null;
+        $typeID = (int) $typeID ?: null;
+
+        $perPage = (int) $query->get('perPage', Session::get('communitystore.dashboard.products.perpage', 20));
+        if (!in_array($perPage, self::PER_PAGE_OPTIONS, true)) {
+            $perPage = self::PER_PAGE_OPTIONS[0];
+        }
+        Session::set('communitystore.dashboard.products.perpage', $perPage);
+
         $productsList = new ProductList();
-        $productsList->setItemsPerPage(20);
+        $productsList->setItemsPerPage($perPage);
         $productsList->setGroupID($gID);
         $productsList->setActiveOnly(false);
         $productsList->setShowOutOfStock(true);
         $productsList->setGroupMatchAny(true);
 
+        $productType = null;
         if ($typeID) {
             $productType = ProductType::getByID($typeID);
             $productsList->setProductType($productType);
+        }
+
+        $active = (string) $query->get('active', '');
+        if ($active === '1') {
+            $productsList->setActiveOnly(true);
+        } elseif ($active === '0') {
+            $productsList->setInactiveOnly(true);
+        } else {
+            $active = '';
         }
 
         if ($this->request->query->get('ccm_order_by')) {
@@ -68,7 +95,7 @@ class Products extends DashboardSitePageController
             $productsList->setSortByDirection('desc');
         }
 
-        $keywords = trim($this->request->query->get('keywords'));
+        $keywords = trim((string) $this->request->query->get('keywords'));
         if ($keywords) {
             $productsList->setSearch($keywords);
             Session::set('communitystore.dashboard.products.keywords', $keywords);
@@ -76,14 +103,15 @@ class Products extends DashboardSitePageController
             Session::remove('communitystore.dashboard.products.keywords');
         }
 
-        $featured = $this->request->query->get('featured');
-        if ($featured) {
+        $featured = (string) $this->request->query->get('featured', '');
+        if ($featured === '1') {
             $productsList->setFeaturedOnly(true);
             Session::set('communitystore.dashboard.products.featured', true);
-        } elseif ($featured !== null && $featured !== '') {
+        } elseif ($featured === '0') {
             $productsList->setNotFeaturedOnly(true);
             Session::set('communitystore.dashboard.products.featured', false);
         } else {
+            $featured = '';
             Session::remove('communitystore.dashboard.products.featured');
         }
 
@@ -118,8 +146,68 @@ class Products extends DashboardSitePageController
         $typeList = ProductTypeList::getProductTypeList();
         $this->set("typeList", $typeList);
 
-        $headerSearch = $this->getHeaderSearch($grouplist, $gID);
+        $filters = [
+            'group' => $gID,
+            'type' => $typeID,
+            'active' => $active,
+            'featured' => $featured,
+            'keywords' => $keywords,
+            'perPage' => $perPage,
+        ];
+
+        $this->set('activeFilters', $this->getActiveFilters($filters, $grouplist, $productType));
+        $this->set('perPage', $perPage);
+
+        $headerSearch = $this->getHeaderSearch($grouplist, $typeList, $filters);
         $this->set('headerSearch', $headerSearch);
+    }
+
+    /**
+     * Describe the filters applied to the product list, each with a URL to the list without that filter.
+     */
+    protected function getActiveFilters(array $filters, $groupList, $productType)
+    {
+        $labels = [];
+
+        if ($filters['keywords'] !== '') {
+            $labels['keywords'] = t('Search: %s', $filters['keywords']);
+        }
+        if ($filters['group']) {
+            foreach ($groupList as $group) {
+                if ($group->getGroupID() == $filters['group']) {
+                    $labels['group'] = t('Group: %s', $group->getGroupName());
+                }
+            }
+        }
+        if ($productType) {
+            $labels['type'] = t('Type: %s', $productType->getTypeName());
+        }
+        if ($filters['active'] !== '') {
+            $labels['active'] = t('Status: %s', $filters['active'] === '1' ? t('Active') : t('Inactive'));
+        }
+        if ($filters['featured'] !== '') {
+            $labels['featured'] = $filters['featured'] === '1' ? t('Featured') : t('Not Featured');
+        }
+
+        // keep sorting and page size when removing a filter, but go back to the first page
+        $base = array_filter([
+            'ccm_order_by' => $this->request->query->get('ccm_order_by'),
+            'ccm_order_by_direction' => $this->request->query->get('ccm_order_by_direction'),
+            'perPage' => $filters['perPage'],
+        ]);
+
+        $activeFilters = [];
+        foreach ($labels as $key => $label) {
+            $query = array_merge(array_filter(array_diff_key($filters, [$key => true, 'perPage' => true]), function ($value) {
+                return $value !== null && $value !== '';
+            }), $base);
+            $activeFilters[] = [
+                'label' => $label,
+                'removeURL' => (string) Url::to('/dashboard/store/products') . '?' . http_build_query($query),
+            ];
+        }
+
+        return $activeFilters;
     }
 
     public function add($typeID = false)
@@ -442,7 +530,15 @@ class Products extends DashboardSitePageController
         $action = (string) ($data['bulkAction'] ?? '');
         $pIDs = array_unique(array_filter(array_map('intval', (array) ($data['pIDs'] ?? []))));
 
-        if (empty($pIDs) || !in_array($action, ['activate', 'deactivate', 'feature', 'unfeature', 'delete'], true)) {
+        $group = null;
+        if ($action === 'addgroup' || $action === 'removegroup') {
+            $group = StoreGroup::getByID((int) ($data['groupID'] ?? 0));
+        }
+
+        if (empty($pIDs)
+            || !in_array($action, ['activate', 'deactivate', 'feature', 'unfeature', 'addgroup', 'removegroup', 'delete'], true)
+            || (($action === 'addgroup' || $action === 'removegroup') && !$group)
+        ) {
             $this->flash('error', t('No products were updated.'));
 
             return Redirect::url($returnURL);
@@ -463,6 +559,7 @@ class Products extends DashboardSitePageController
             }
 
             $originalProduct = clone $product;
+            $originalProduct->setID($pID);
 
             if ($action === 'activate' || $action === 'deactivate') {
                 $value = $action === 'activate';
@@ -470,12 +567,32 @@ class Products extends DashboardSitePageController
                     continue;
                 }
                 $product->setIsActive($value);
-            } else {
+            } elseif ($action === 'feature' || $action === 'unfeature') {
                 $value = $action === 'feature';
                 if ($product->isFeatured() === $value) {
                     continue;
                 }
                 $product->setIsFeatured($value);
+            } else {
+                $productGroup = null;
+                foreach ($product->getGroups() as $existingGroup) {
+                    if ($existingGroup->getGroupID() == $group->getGroupID()) {
+                        $productGroup = $existingGroup;
+                    }
+                }
+
+                if ($action === 'addgroup') {
+                    if ($productGroup) {
+                        continue;
+                    }
+                    $product->getGroups()->add(ProductGroup::add($product, $group->getGroupID()));
+                } else {
+                    if (!$productGroup) {
+                        continue;
+                    }
+                    $product->getGroups()->removeElement($productGroup);
+                    $productGroup->delete();
+                }
             }
 
             $product->save();
@@ -685,10 +802,16 @@ class Products extends DashboardSitePageController
         return $e;
     }
 
-    protected function getHeaderSearch($groupList, $gID)
+    protected function getHeaderSearch($groupList, $typeList, array $filters)
     {
         if (!isset($this->headerSearch)) {
-            $this->headerSearch = $this->app->make(ElementManager::class)->get('products/search', 'community_store', ['groupList'=>$groupList, 'gID'=>$gID]);
+            $this->headerSearch = $this->app->make(ElementManager::class)->get('products/search', 'community_store', [
+                'groupList' => $groupList,
+                'gID' => $filters['group'],
+                'typeList' => $typeList,
+                'filters' => $filters,
+                'perPageOptions' => self::PER_PAGE_OPTIONS,
+            ]);
         }
         return $this->headerSearch;
     }

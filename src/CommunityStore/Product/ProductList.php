@@ -26,6 +26,7 @@ class ProductList extends AttributedItemList implements PaginationProviderInterf
     protected $showOutOfStock = false;
     protected $saleOnly = false;
     protected $activeOnly = true;
+    protected $inactiveOnly = false;
     protected $cIDs = [];
     protected $parentPageCID = false;
     protected $relatedProduct = false;
@@ -116,6 +117,11 @@ class ProductList extends AttributedItemList implements PaginationProviderInterf
     public function setActiveOnly($bool)
     {
         $this->activeOnly = $bool;
+    }
+
+    public function setInactiveOnly($bool)
+    {
+        $this->inactiveOnly = $bool;
     }
 
     public function setShowOutOfStock($bool)
@@ -456,6 +462,10 @@ class ProductList extends AttributedItemList implements PaginationProviderInterf
 
         if ($this->activeOnly) {
             $query->andWhere("pActive = 1");
+        }
+
+        if ($this->inactiveOnly) {
+            $query->andWhere("pActive = 0");
         }
 
         if ($this->productType && is_object($this->productType)) {

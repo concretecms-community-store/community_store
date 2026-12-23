@@ -16,16 +16,22 @@ class Search extends ElementController
     protected $headerSearchAction;
     protected $groupList;
     protected $gID;
+    protected $typeList;
+    protected $filters;
+    protected $perPageOptions;
 
     /**
      * @var Query
      */
     protected $query;
 
-    public function __construct($groupList, $gID)
+    public function __construct($groupList, $gID, $typeList = [], array $filters = [], array $perPageOptions = [])
     {
         $this->groupList = $groupList;
         $this->gID = $gID;
+        $this->typeList = $typeList;
+        $this->filters = $filters;
+        $this->perPageOptions = $perPageOptions;
     }
 
     public function getElement()
@@ -51,27 +57,24 @@ class Search extends ElementController
 
     public function view()
     {
+        $filters = $this->filters + ['group' => $this->gID, 'type' => null, 'active' => '', 'featured' => '', 'keywords' => '', 'perPage' => null];
+
         $this->set('form', $this->app->make('helper/form'));
         $this->set('gID', $this->gID);
         $this->set('groupList', $this->groupList);
-        $this->set('token', $this->app->make('token'));
-        $request = isset($this->request) ? $this->request : $this->app->request;
-        $this->set('keywords', $request->request('keywords'));
-        $featured = $request->request('featured');
-        if ($featured) {
-            $featured = true;
-        } elseif ($featured !== null && $featured !== '') {
-            $featured = false;
-        } else {
-            $featured = null;
-        }
-        $this->set('featured', $featured);
+        $this->set('typeList', $this->typeList);
+        $this->set('filters', $filters);
+        $this->set('perPageOptions', $this->perPageOptions);
+        $this->set('keywords', $filters['keywords']);
+
+        // number of filters applied from the filter menu, shown on its button
+        $this->set('filterCount', count(array_filter([$filters['group'], $filters['type'], $filters['active'] !== '', $filters['featured'] !== ''])));
+
         if (isset($this->headerSearchAction)) {
             $this->set('headerSearchAction', $this->headerSearchAction);
         } else {
-            $this->set('headerSearchAction', $this->app->make('url')->to('/dashboard/store/products' . ($this->gID ? '/' . $this->gID : '')));
+            $this->set('headerSearchAction', $this->app->make('url')->to('/dashboard/store/products'));
         }
-
     }
 
 }

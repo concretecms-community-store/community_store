@@ -2070,6 +2070,7 @@ if (version_compare($version, '9.0', '<')) {
             <input type="hidden" name="bulkAction" value="">
             <input type="hidden" name="gID" value="<?= (int) $gID ?>">
             <input type="hidden" name="typeID" value="<?= (int) $typeID ?>">
+            <input type="hidden" name="groupID" value="">
             <input type="hidden" name="returnQuery" value="<?= h($_SERVER['QUERY_STRING'] ?? '') ?>">
         </form>
 
@@ -2133,7 +2134,8 @@ if (version_compare($version, '9.0', '<')) {
                     e.preventDefault();
                     var pIDs = selectedIDs();
                     if (pIDs.length) {
-                        submitAction(button.getAttribute('data-bulk-action'), pIDs);
+                        form.elements.groupID.value = button.getAttribute('data-group-id') || '';
+                    submitAction(button.getAttribute('data-bulk-action'), pIDs);
                     }
                 });
 
@@ -2163,6 +2165,17 @@ if (version_compare($version, '9.0', '<')) {
             });
         </script>
 
+        <?php if ($activeFilters) { ?>
+            <div class="product-active-filters">
+                <?php foreach ($activeFilters as $activeFilter) { ?>
+                    <a class="product-active-filter" href="<?= h($activeFilter['removeURL']); ?>" title="<?= h(t('Remove filter')); ?>"><?= h($activeFilter['label']); ?> <span aria-hidden="true">&times;</span></a>
+                <?php } ?>
+                <?php if (count($activeFilters) > 1) { ?>
+                    <a class="product-clear-filters" href="<?= Url::to('/dashboard/store/products'); ?>"><?= t('Clear all'); ?></a>
+                <?php } ?>
+            </div>
+        <?php } ?>
+
         <div class="ccm-dashboard-content-full">
              <?php if (count($products) > 0) { ?>
             <div id="product-bulk-actions" class="product-bulk-actions hidden">
@@ -2171,6 +2184,24 @@ if (version_compare($version, '9.0', '<')) {
                 <button type="button" class="btn btn-sm btn-secondary" data-bulk-action="deactivate"><?= t('Set as Inactive'); ?></button>
                 <button type="button" class="btn btn-sm btn-secondary" data-bulk-action="feature"><?= t('Set as Featured'); ?></button>
                 <button type="button" class="btn btn-sm btn-secondary" data-bulk-action="unfeature"><?= t('Set as Not Featured'); ?></button>
+                <?php if ($grouplist) { ?>
+                    <div class="dropdown">
+                        <button type="button" class="btn btn-sm btn-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><?= t('Add to Group'); ?></button>
+                        <ul class="dropdown-menu">
+                            <?php foreach ($grouplist as $group) { ?>
+                                <li><button type="button" class="dropdown-item" data-bulk-action="addgroup" data-group-id="<?= $group->getGroupID(); ?>"><?= h($group->getGroupName()); ?></button></li>
+                            <?php } ?>
+                        </ul>
+                    </div>
+                    <div class="dropdown">
+                        <button type="button" class="btn btn-sm btn-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><?= t('Remove from Group'); ?></button>
+                        <ul class="dropdown-menu">
+                            <?php foreach ($grouplist as $group) { ?>
+                                <li><button type="button" class="dropdown-item" data-bulk-action="removegroup" data-group-id="<?= $group->getGroupID(); ?>"><?= h($group->getGroupName()); ?></button></li>
+                            <?php } ?>
+                        </ul>
+                    </div>
+                <?php } ?>
                 <button type="button" class="btn btn-sm btn-danger" data-bulk-action="delete"><?= t('Delete'); ?></button>
                 <a href="#" class="product-clear-selection"><?= t('Clear selection'); ?></a>
             </div>
@@ -2402,6 +2433,34 @@ if ($controller->getAction() == 'duplicate') {
         background: #f1f5fb;
         border: 1px solid #d6e2f3;
         border-radius: 4px;
+    }
+
+    .product-active-filters {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 12px;
+    }
+
+    .product-active-filter {
+        display: inline-block;
+        padding: 3px 10px;
+        border-radius: 12px;
+        background: #e9ecef;
+        color: #212529;
+        font-size: 0.875rem;
+        text-decoration: none;
+    }
+
+    .product-active-filter:hover {
+        background: #dee2e6;
+        color: #212529;
+    }
+
+    .product-clear-filters {
+        font-size: 0.875rem;
+        margin-left: 4px;
     }
 
     .product-bulk-actions .product-clear-selection {
