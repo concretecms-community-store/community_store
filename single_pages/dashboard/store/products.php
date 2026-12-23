@@ -2071,6 +2071,8 @@ if (version_compare($version, '9.0', '<')) {
             <input type="hidden" name="gID" value="<?= (int) $gID ?>">
             <input type="hidden" name="typeID" value="<?= (int) $typeID ?>">
             <input type="hidden" name="groupID" value="">
+            <input type="hidden" name="scope" value="">
+            <input type="hidden" name="expectedCount" value="">
             <input type="hidden" name="returnQuery" value="<?= h($_SERVER['QUERY_STRING'] ?? '') ?>">
         </form>
 
@@ -2080,12 +2082,18 @@ if (version_compare($version, '9.0', '<')) {
                 var bar = document.getElementById('product-bulk-actions');
                 var selectAll = document.getElementById('product-select-all');
                 var checkboxes = document.querySelectorAll('.product-select');
+                var totalResults = <?= (int) $totalResults ?>;
+                // whether the selection is every product matching the filters, rather than the checked products
+                var allMatching = false;
 
-                function submitAction(action, pIDs) {
+                function submitAction(action, pIDs, matching) {
                     if (action === 'delete') {
-                        var message = pIDs.length === 1
-                            ? <?= json_encode(t('Are you sure you want to delete this product?')); ?>
-                            : <?= json_encode(t('Are you sure you want to delete the selected products?')); ?>;
+                        var message = <?= json_encode(t('Are you sure you want to delete the selected products?')); ?>;
+                        if (matching) {
+                            message = <?= json_encode(t('Are you sure you want to delete all %s matching products? This cannot be undone.', $totalResults)); ?>;
+                        } else if (pIDs.length === 1) {
+                            message = <?= json_encode(t('Are you sure you want to delete this product?')); ?>;
+                        }
                         if (!window.confirm(message)) {
                             return;
                         }
@@ -2095,14 +2103,18 @@ if (version_compare($version, '9.0', '<')) {
                         input.remove();
                     });
 
-                    pIDs.forEach(function (pID) {
-                        var input = document.createElement('input');
-                        input.type = 'hidden';
-                        input.name = 'pIDs[]';
-                        input.value = pID;
-                        form.appendChild(input);
-                    });
+                    if (!matching) {
+                        pIDs.forEach(function (pID) {
+                            var input = document.createElement('input');
+                            input.type = 'hidden';
+                            input.name = 'pIDs[]';
+                            input.value = pID;
+                            form.appendChild(input);
+                        });
+                    }
 
+                    form.elements.scope.value = matching ? 'all' : '';
+                    form.elements.expectedCount.value = matching ? totalResults : '';
                     form.elements.bulkAction.value = action;
                     form.submit();
                 }
@@ -2117,17 +2129,28 @@ if (version_compare($version, '9.0', '<')) {
 
                 function updateBar() {
                     var count = selectedIDs().length;
-                    communityStoreDashboard.setHidden(bar, count === 0);
-                    bar.querySelector('.product-selected-count').textContent = count;
-                    if (selectAll) {
-                        selectAll.checked = count > 0 && count === checkboxes.length;
-                        selectAll.indeterminate = count > 0 && count < checkboxes.length;
+                    var pageSelected = count > 0 && count === checkboxes.length;
+                    if (!pageSelected) {
+                        allMatching = false;
                     }
+
+                    communityStoreDashboard.setHidden(bar, count === 0);
+                    bar.querySelector('.product-selected-count').textContent = allMatching ? totalResults : count;
+
+                    var matchingPrompt = bar.querySelector('.product-select-matching');
+                    if (matchingPrompt) {
+                        communityStoreDashboard.setHidden(matchingPrompt, !pageSelected);
+                        communityStoreDashboard.setHidden(matchingPrompt.querySelector('.product-select-matching-page'), allMatching);
+                        communityStoreDashboard.setHidden(matchingPrompt.querySelector('.product-select-matching-all'), !allMatching);
+                    }
+
+                    selectAll.checked = pageSelected;
+                    selectAll.indeterminate = count > 0 && !pageSelected;
                 }
 
                 communityStoreDashboard.on(document, 'click', '[data-product-action]', function (e, button) {
                     e.preventDefault();
-                    submitAction(button.getAttribute('data-product-action'), [button.getAttribute('data-product-id')]);
+                    submitAction(button.getAttribute('data-product-action'), [button.getAttribute('data-product-id')], false);
                 });
 
                 communityStoreDashboard.on(document, 'click', '[data-bulk-action]', function (e, button) {
@@ -2135,7 +2158,7 @@ if (version_compare($version, '9.0', '<')) {
                     var pIDs = selectedIDs();
                     if (pIDs.length) {
                         form.elements.groupID.value = button.getAttribute('data-group-id') || '';
-                    submitAction(button.getAttribute('data-bulk-action'), pIDs);
+                        submitAction(button.getAttribute('data-bulk-action'), pIDs, allMatching);
                     }
                 });
 
@@ -2151,6 +2174,12 @@ if (version_compare($version, '9.0', '<')) {
                     checkboxes.forEach(function (checkbox) {
                         checkbox.checked = selectAll.checked;
                     });
+                    updateBar();
+                });
+
+                communityStoreDashboard.on(bar, 'click', '[data-select-matching]', function (e, link) {
+                    e.preventDefault();
+                    allMatching = link.getAttribute('data-select-matching') === 'all';
                     updateBar();
                 });
 
@@ -2204,6 +2233,22 @@ if (version_compare($version, '9.0', '<')) {
                 <?php } ?>
                 <button type="button" class="btn btn-sm btn-danger" data-bulk-action="delete"><?= t('Delete'); ?></button>
                 <a href="#" class="product-clear-selection"><?= t('Clear selection'); ?></a>
+                <?php if ($totalResults > count($products)) { ?>
+                    <div class="product-select-matching hidden">
+                        <span class="product-select-matching-page">
+                            <?= t('All %s products on this page are selected.', count($products)); ?>
+                            <?php if ($totalResults <= $bulkLimit) { ?>
+                                <a href="#" data-select-matching="all"><?= t('Select all %s products matching these filters', $totalResults); ?></a>
+                            <?php } else { ?>
+                                <?= t('To select more, narrow the list down to %s products or fewer.', $bulkLimit); ?>
+                            <?php } ?>
+                        </span>
+                        <span class="product-select-matching-all hidden">
+                            <?= t('All %s products matching these filters are selected.', $totalResults); ?>
+                            <a href="#" data-select-matching="page"><?= t('Select only this page'); ?></a>
+                        </span>
+                    </div>
+                <?php } ?>
             </div>
             <table class="ccm-search-results-table">
             <thead>
@@ -2461,6 +2506,11 @@ if ($controller->getAction() == 'duplicate') {
     .product-clear-filters {
         font-size: 0.875rem;
         margin-left: 4px;
+    }
+
+    .product-bulk-actions .product-select-matching {
+        flex-basis: 100%;
+        font-size: 0.875rem;
     }
 
     .product-bulk-actions .product-clear-selection {

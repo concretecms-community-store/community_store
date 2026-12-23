@@ -42,76 +42,46 @@ class Products extends DashboardSitePageController
 {
     const PER_PAGE_OPTIONS = [20, 50, 100];
 
+    // the most products a bulk action can be applied to when selecting all matching products
+    const BULK_LIMIT = 1000;
+
     protected $headerSearch;
 
     public function view($gID = null, $typeID = null)
     {
         $query = $this->request->query;
-
-        // the filter form sends the group and type as query parameters, links use the path
-        if ($query->has('group')) {
-            $gID = $query->get('group');
-        }
-        if ($query->has('type')) {
-            $typeID = $query->get('type');
-        }
-
-        $gID = (int) $gID ?: null;
-        $typeID = (int) $typeID ?: null;
+        $filters = $this->getListFilters($query->all(), $gID, $typeID);
+        $gID = $filters['group'];
+        $typeID = $filters['type'];
 
         $perPage = (int) $query->get('perPage', Session::get('communitystore.dashboard.products.perpage', 20));
         if (!in_array($perPage, self::PER_PAGE_OPTIONS, true)) {
             $perPage = self::PER_PAGE_OPTIONS[0];
         }
         Session::set('communitystore.dashboard.products.perpage', $perPage);
+        $filters['perPage'] = $perPage;
 
-        $productsList = new ProductList();
+        $productsList = $this->createFilteredProductList($filters);
         $productsList->setItemsPerPage($perPage);
-        $productsList->setGroupID($gID);
-        $productsList->setActiveOnly(false);
-        $productsList->setShowOutOfStock(true);
-        $productsList->setGroupMatchAny(true);
+        $productType = $typeID ? ProductType::getByID($typeID) : null;
 
-        $productType = null;
-        if ($typeID) {
-            $productType = ProductType::getByID($typeID);
-            $productsList->setProductType($productType);
-        }
-
-        $active = (string) $query->get('active', '');
-        if ($active === '1') {
-            $productsList->setActiveOnly(true);
-        } elseif ($active === '0') {
-            $productsList->setInactiveOnly(true);
-        } else {
-            $active = '';
-        }
-
-        if ($this->request->query->get('ccm_order_by')) {
-            $productsList->setSortBy($this->request->query->get('ccm_order_by'));
-            $productsList->setSortByDirection($this->request->query->get('ccm_order_by_direction'));
+        if ($query->get('ccm_order_by')) {
+            $productsList->setSortBy($query->get('ccm_order_by'));
+            $productsList->setSortByDirection($query->get('ccm_order_by_direction'));
         } else {
             $productsList->setSortBy('date');
             $productsList->setSortByDirection('desc');
         }
 
-        $keywords = trim((string) $this->request->query->get('keywords'));
-        if ($keywords) {
-            $productsList->setSearch($keywords);
-            Session::set('communitystore.dashboard.products.keywords', $keywords);
+        if ($filters['keywords'] !== '') {
+            Session::set('communitystore.dashboard.products.keywords', $filters['keywords']);
         } else {
             Session::remove('communitystore.dashboard.products.keywords');
         }
 
-        $featured = (string) $this->request->query->get('featured', '');
-        if ($featured === '1') {
-            $productsList->setFeaturedOnly(true);
-            Session::set('communitystore.dashboard.products.featured', true);
-        } elseif ($featured === '0') {
-            $productsList->setNotFeaturedOnly(true);
-            Session::set('communitystore.dashboard.products.featured', false);
+        if ($filters['featured'] !== '') {
+            Session::set('communitystore.dashboard.products.featured', $filters['featured'] === '1');
         } else {
-            $featured = '';
             Session::remove('communitystore.dashboard.products.featured');
         }
 
@@ -146,20 +116,72 @@ class Products extends DashboardSitePageController
         $typeList = ProductTypeList::getProductTypeList();
         $this->set("typeList", $typeList);
 
-        $filters = [
-            'group' => $gID,
-            'type' => $typeID,
-            'active' => $active,
-            'featured' => $featured,
-            'keywords' => $keywords,
-            'perPage' => $perPage,
-        ];
-
         $this->set('activeFilters', $this->getActiveFilters($filters, $grouplist, $productType));
         $this->set('perPage', $perPage);
+        $this->set('totalResults', (int) $paginator->getNbResults());
+        $this->set('bulkLimit', self::BULK_LIMIT);
 
         $headerSearch = $this->getHeaderSearch($grouplist, $typeList, $filters);
         $this->set('headerSearch', $headerSearch);
+    }
+
+    /**
+     * Read the product list filters from query parameters.
+     * The filter form sends the group and type as query parameters, links pass them in the path.
+     */
+    protected function getListFilters(array $query, $gID = null, $typeID = null)
+    {
+        if (isset($query['group'])) {
+            $gID = $query['group'];
+        }
+        if (isset($query['type'])) {
+            $typeID = $query['type'];
+        }
+
+        $active = (string) ($query['active'] ?? '');
+        $featured = (string) ($query['featured'] ?? '');
+
+        return [
+            'group' => (int) $gID ?: null,
+            'type' => (int) $typeID ?: null,
+            'active' => in_array($active, ['0', '1'], true) ? $active : '',
+            'featured' => in_array($featured, ['0', '1'], true) ? $featured : '',
+            'keywords' => is_string($query['keywords'] ?? null) ? trim($query['keywords']) : '',
+        ];
+    }
+
+    /**
+     * Create a product list for the dashboard, with the given filters applied.
+     */
+    protected function createFilteredProductList(array $filters)
+    {
+        $productsList = new ProductList();
+        $productsList->setGroupID($filters['group']);
+        $productsList->setActiveOnly(false);
+        $productsList->setShowOutOfStock(true);
+        $productsList->setGroupMatchAny(true);
+
+        if ($filters['type']) {
+            $productsList->setProductType(ProductType::getByID($filters['type']));
+        }
+
+        if ($filters['active'] === '1') {
+            $productsList->setActiveOnly(true);
+        } elseif ($filters['active'] === '0') {
+            $productsList->setInactiveOnly(true);
+        }
+
+        if ($filters['featured'] === '1') {
+            $productsList->setFeaturedOnly(true);
+        } elseif ($filters['featured'] === '0') {
+            $productsList->setNotFeaturedOnly(true);
+        }
+
+        if ($filters['keywords'] !== '') {
+            $productsList->setSearch($filters['keywords']);
+        }
+
+        return $productsList;
     }
 
     /**
@@ -519,6 +541,11 @@ class Products extends DashboardSitePageController
         $query = [];
         parse_str((string) ($data['returnQuery'] ?? ''), $query);
         $query = array_filter($query, 'is_scalar');
+        $allMatching = ($data['scope'] ?? '') === 'all';
+        if ($allMatching) {
+            // the current page may no longer exist after changing every matching product
+            unset($query[$this->app->make('config')->get('concrete.seo.paging_string')]);
+        }
         $returnURL = (string) Url::to(...$path) . ($query ? '?' . http_build_query($query) : '');
 
         if (!$this->request->isMethod('POST') || !$this->token->validate('community_store')) {
@@ -528,7 +555,25 @@ class Products extends DashboardSitePageController
         }
 
         $action = (string) ($data['bulkAction'] ?? '');
-        $pIDs = array_unique(array_filter(array_map('intval', (array) ($data['pIDs'] ?? []))));
+        if ($allMatching) {
+            // apply to every product matching the list's filters, rather than to the selected products
+            $pIDs = $this->createFilteredProductList($this->getListFilters($query, $gID, $typeID))->getResultIDs();
+
+            if (count($pIDs) > self::BULK_LIMIT) {
+                $this->flash('error', t('Bulk actions can be applied to up to %s products at once. Please narrow down the list with a search or filters.', self::BULK_LIMIT));
+
+                return Redirect::url($returnURL);
+            }
+
+            if (count($pIDs) !== (int) ($data['expectedCount'] ?? -1)) {
+                $this->flash('error', t('The products matching the filters have changed. Please check the list and try again.'));
+
+                return Redirect::url($returnURL);
+            }
+        } else {
+            $pIDs = (array) ($data['pIDs'] ?? []);
+        }
+        $pIDs = array_unique(array_filter(array_map('intval', $pIDs)));
 
         $group = null;
         if ($action === 'addgroup' || $action === 'removegroup') {
