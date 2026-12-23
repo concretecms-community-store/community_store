@@ -11,6 +11,7 @@ use Concrete\Core\User\Group\GroupList;
 use Concrete\Core\Support\Facade\Config;
 use Concrete\Core\Support\Facade\Events;
 use Concrete\Core\Support\Facade\Session;
+use Concrete\Core\Support\Facade\Url;
 use Concrete\Core\Attribute\Key\Category;
 use Concrete\Core\Page\Type\Type as PageType;
 use Concrete\Core\Search\Pagination\PaginationFactory;
@@ -411,6 +412,88 @@ class Products extends DashboardSitePageController
         $this->flash('success', t('Product Removed'));
 
         return Redirect::to('/dashboard/store/products');
+    }
+
+    public function bulk()
+    {
+        $data = $this->request->request->all();
+
+        // return to the product list with the same group, type, filters, sorting and page
+        $path = ['/dashboard/store/products'];
+        $gID = (int) ($data['gID'] ?? 0);
+        $typeID = (int) ($data['typeID'] ?? 0);
+        if ($gID || $typeID) {
+            $path[] = $gID;
+        }
+        if ($typeID) {
+            $path[] = $typeID;
+        }
+        $query = [];
+        parse_str((string) ($data['returnQuery'] ?? ''), $query);
+        $query = array_filter($query, 'is_scalar');
+        $returnURL = (string) Url::to(...$path) . ($query ? '?' . http_build_query($query) : '');
+
+        if (!$this->request->isMethod('POST') || !$this->token->validate('community_store')) {
+            $this->flash('error', $this->token->getErrorMessage());
+
+            return Redirect::url($returnURL);
+        }
+
+        $action = (string) ($data['bulkAction'] ?? '');
+        $pIDs = array_unique(array_filter(array_map('intval', (array) ($data['pIDs'] ?? []))));
+
+        if (empty($pIDs) || !in_array($action, ['activate', 'deactivate', 'feature', 'unfeature', 'delete'], true)) {
+            $this->flash('error', t('No products were updated.'));
+
+            return Redirect::url($returnURL);
+        }
+
+        $count = 0;
+
+        foreach ($pIDs as $pID) {
+            $product = Product::getByID($pID);
+            if (!$product) {
+                continue;
+            }
+
+            if ($action === 'delete') {
+                $product->remove();
+                $count++;
+                continue;
+            }
+
+            $originalProduct = clone $product;
+
+            if ($action === 'activate' || $action === 'deactivate') {
+                $value = $action === 'activate';
+                if ($product->isActive() === $value) {
+                    continue;
+                }
+                $product->setIsActive($value);
+            } else {
+                $value = $action === 'feature';
+                if ($product->isFeatured() === $value) {
+                    continue;
+                }
+                $product->setIsFeatured($value);
+            }
+
+            $product->save();
+
+            // create product event and dispatch
+            $event = new ProductEvent($originalProduct, $product);
+            Events::dispatch(ProductEvent::PRODUCT_UPDATE, $event);
+
+            $count++;
+        }
+
+        if ($action === 'delete') {
+            $this->flash('success', t2('%s product removed', '%s products removed', $count));
+        } else {
+            $this->flash('success', t2('%s product updated', '%s products updated', $count));
+        }
+
+        return Redirect::url($returnURL);
     }
 
     public function loadFormAssets()

@@ -2065,6 +2065,42 @@ if (version_compare($version, '9.0', '<')) {
         </form>
         <?php } ?>
 
+        <form method="post" id="product-actions" action="<?= Url::to('/dashboard/store/products/bulk') ?>">
+            <?= $token->output('community_store'); ?>
+            <input type="hidden" name="bulkAction" value="">
+            <input type="hidden" name="gID" value="<?= (int) $gID ?>">
+            <input type="hidden" name="typeID" value="<?= (int) $typeID ?>">
+            <input type="hidden" name="returnQuery" value="<?= h($_SERVER['QUERY_STRING'] ?? '') ?>">
+        </form>
+
+        <script>
+            communityStoreDashboard.ready(function () {
+                var form = document.getElementById('product-actions');
+
+                communityStoreDashboard.on(document, 'click', '[data-product-action]', function (e, button) {
+                    e.preventDefault();
+                    var action = button.getAttribute('data-product-action');
+
+                    if (action === 'delete' && !window.confirm(<?= json_encode(t('Are you sure you want to delete this product?')); ?>)) {
+                        return;
+                    }
+
+                    form.querySelectorAll('input[name="pIDs[]"]').forEach(function (input) {
+                        input.remove();
+                    });
+
+                    var input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = 'pIDs[]';
+                    input.value = button.getAttribute('data-product-id');
+                    form.appendChild(input);
+
+                    form.elements.bulkAction.value = action;
+                    form.submit();
+                });
+            });
+        </script>
+
         <div class="ccm-dashboard-content-full">
              <?php if (count($products) > 0) { ?>
             <table class="ccm-search-results-table">
@@ -2204,6 +2240,20 @@ if (version_compare($version, '9.0', '<')) {
                                             <?php if ($multilingualEnabled) { ?>
                                             <li><a class="dropdown-item"  target="_blank" href="<?= Url::to('/dashboard/store/multilingual/products/translate/' . $product->getID()) ?>"><?= t("Translate") ?></a></li>
                                             <?php } ?>
+                                            <li><hr class="dropdown-divider"></li>
+                                            <?php if ($product->isActive()) { ?>
+                                                <li><button type="button" class="dropdown-item" data-product-action="deactivate" data-product-id="<?= $product->getID() ?>"><?= t('Set as Inactive') ?></button></li>
+                                            <?php } else { ?>
+                                                <li><button type="button" class="dropdown-item" data-product-action="activate" data-product-id="<?= $product->getID() ?>"><?= t('Set as Active') ?></button></li>
+                                            <?php } ?>
+                                            <?php if ($product->isFeatured()) { ?>
+                                                <li><button type="button" class="dropdown-item" data-product-action="unfeature" data-product-id="<?= $product->getID() ?>"><?= t('Set as Not Featured') ?></button></li>
+                                            <?php } else { ?>
+                                                <li><button type="button" class="dropdown-item" data-product-action="feature" data-product-id="<?= $product->getID() ?>"><?= t('Set as Featured') ?></button></li>
+                                            <?php } ?>
+                                            <li><hr class="dropdown-divider"></li>
+                                            <li><a class="dropdown-item" href="<?= Url::to('/dashboard/store/products/duplicate/', $product->getID()) ?>"><?= t('Duplicate Product') ?></a></li>
+                                            <li><button type="button" class="dropdown-item text-danger" data-product-action="delete" data-product-id="<?= $product->getID() ?>"><?= t('Delete Product') ?></button></li>
                                         </ul>
 
                             </div>
