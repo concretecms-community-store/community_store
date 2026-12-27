@@ -1488,14 +1488,18 @@ class Product
     public function getActivePrice($qty = 1, $ignoreDiscounts = false)
     {
         if(Wholesale::isUserWholesale()){
-            return $this->getWholesalePrice();
+            $price = $this->getWholesalePrice();
         } else {
             $salePrice = $this->getSalePrice();
             if ($salePrice != "" && !$this->hasQuantityPrice()) {
-                return $salePrice;
+                $price = $salePrice;
+            } else {
+                $price = $this->getPrice($qty, $ignoreDiscounts);
             }
-            return $this->getPrice($qty, $ignoreDiscounts);
         }
+
+        // price adjustments from options must never take a product below zero
+        return $price < 0 ? 0 : $price;
     }
 
     public function getFormattedActivePrice($qty = 1, $ignoreDiscounts = false)

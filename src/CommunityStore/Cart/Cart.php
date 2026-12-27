@@ -354,6 +354,7 @@ class Cart
 
             $optionItemIds = [];
             $optionsInVariations = [];
+            $seenGroupIDs = [];
 
             $priceAdjustment = 0;
             $weightAdjustment = 0;
@@ -392,6 +393,14 @@ class Cart
 
                 // if there is a groupID, check to see if it's a required field, reject if no value
                 if ($groupID) {
+                    // the group ID must be in plain integer form and only be submitted once,
+                    // otherwise e.g. po1, po01 and po001 would all apply group 1's adjustment
+                    if ((string) (int) $groupID !== $groupID || isset($seenGroupIDs[(int) $groupID])) {
+                        $error = true;
+                        continue;
+                    }
+                    $seenGroupIDs[(int) $groupID] = true;
+
                     $option = ProductOption::getByID((int) $groupID);
 
                     // the option group must exist and belong to the product being added

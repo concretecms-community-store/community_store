@@ -20,7 +20,7 @@ class Calculator
         } else {
             $price = $product->getActivePrice($qty);
         }
-        return $price;
+        return $price < 0 ? 0 : $price;
     }
 
     public static function getSubTotal($cart = false)
